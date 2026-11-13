@@ -173,9 +173,11 @@ def terapkan_tema():
         margin=dict(l=12, r=16, t=40, b=12),
         # automargin: ruang untuk label sumbu dihitung otomatis agar tidak terpotong
         xaxis=dict(showgrid=False, zeroline=False, linecolor=GARIS, ticks="outside",
-                   tickcolor=GARIS, automargin=True, title=dict(font=dict(size=12, color=REDUP))),
+                   tickcolor=GARIS, automargin=True, tickfont=dict(size=12),
+                   title=dict(font=dict(size=13, color=TINTA), standoff=10)),
         yaxis=dict(gridcolor="#E4DFD5", zeroline=False, showline=False, automargin=True,
-                   ticksuffix="  ", title=dict(font=dict(size=12, color=REDUP))),
+                   ticksuffix="  ", tickfont=dict(size=12),
+                   title=dict(font=dict(size=13, color=TINTA), standoff=8)),
         legend=dict(orientation="h", x=0, y=1.02, yanchor="bottom",
                     bgcolor="rgba(0,0,0,0)", font=dict(size=12)),
         hoverlabel=dict(bgcolor="#FFFFFF", bordercolor=GARIS,
@@ -184,12 +186,24 @@ def terapkan_tema():
     pio.templates.default = "p0"
 
 
-def grafik(fig, tinggi=380):
+def grafik(fig, tinggi=380, judul=None, sumbu_x=None, sumbu_y=None):
     """Tampilkan grafik Plotly dengan tema sendiri (bukan tema bawaan Streamlit).
 
+    judul, sumbu_x, sumbu_y: judul grafik dan label sumbu X/Y (ditulis di dalam grafik).
     Zoom dan geser dimatikan supaya grafik tidak bisa 'hilang' karena ter-zoom tanpa sengaja;
     tooltip saat kursor di atas grafik tetap berfungsi.
     """
+    if judul:
+        # judul di atas, legenda (bila ada) tepat di bawahnya
+        fig.update_layout(
+            title=dict(text=f"<b>{judul}</b>", x=0.005, xref="container", xanchor="left",
+                       y=0.985, yref="container", yanchor="top", font=dict(size=15, color=TINTA)),
+            margin=dict(t=78 if any(t.showlegend is not False for t in fig.data) and len(fig.data) > 1
+                        else 50))
+    if sumbu_x:
+        fig.update_xaxes(title_text=sumbu_x)
+    if sumbu_y:
+        fig.update_yaxes(title_text=sumbu_y)
     # Font dan warna latar ditulis langsung di layout: frontend Streamlit menimpa nilai yang
     # hanya ada di template dengan font & warna temanya sendiri (meski theme=None).
     fig.update_layout(

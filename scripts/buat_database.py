@@ -6,7 +6,8 @@ Tujuan : data/kemiskinan.db
 
 Jalankan dari folder root proyek setiap kali hasil Colab diperbarui:
     python scripts/buat_database.py
-Dashboard hanya membaca database ini, tidak pernah menulis ke dalamnya.
+Dashboard membaca database ini; fungsi bangun() juga dipanggil oleh menu Pembaruan Data
+setelah model dilatih ulang.
 """
 
 import json
@@ -125,10 +126,6 @@ LABEL_EVALUASI = {
     "Kota (34)": ("kota", "semua"),
 }
 
-JUMLAH_BARIS = {
-    "provinsi": 6, "kabupaten_kota": 119, "variabel": 7, "data_indikator": 1308,
-    "model": 122, "hasil_estimasi": 3924, "evaluasi_model": 124, "kontribusi_variabel": 732,
-}
 
 
 def kosong_ke_null(v):
@@ -140,7 +137,8 @@ def muat_pickle(path):
         return pickle.load(f)
 
 
-def main():
+def bangun():
+    """Bentuk ulang database dari sumber. Mengembalikan (laporan, tabel_salah, pelanggaran_fk)."""
     meta = json.loads((MODELS / "metadata.json").read_text(encoding="utf-8"))
     hp = meta["hiperparameter"]
     est = pd.read_csv(HASIL / "hasil_estimasi.csv", dtype={"kode_kabkota": str})
@@ -219,7 +217,7 @@ def main():
         for _, r in met.iterrows() if r["model"] in LABEL_EVALUASI]
     baris_evaluasi += [
         (id_model[f"lokal_{r['kode_kabkota']}"], "wilayah",
-         r["RMSE"], r["MAE"], r["MAPE (%)"], None, int(r["n_uji"]))
+         r["RMSE"], r["MAE"], r["MAPE (%)"], kosong_ke_null(r.get("R2")), int(r["n_uji"]))
         for _, r in mk.iterrows()]
     con.executemany(
         "INSERT INTO evaluasi_model (id_model, cakupan, rmse, mae, mape, r2, jumlah_data) "
@@ -242,18 +240,27 @@ def main():
 
     con.commit()
 
-    # Pemeriksaan akhir
-    salah = []
-    print(f"{TUJUAN.relative_to(ROOT)}")
-    for tabel, harus in JUMLAH_BARIS.items():
+    # Pemeriksaan akhir: jumlah baris yang seharusnya dihitung dari sumber
+    jumlah_baris = {
+        "provinsi": len(PROVINSI), "kabupaten_kota": len(wil), "variabel": len(VARIABEL),
+        "data_indikator": len(est), "model": len(baris_model), "hasil_estimasi": 3 * len(est),
+        "evaluasi_model": len(LABEL_EVALUASI) + len(mk), "kontribusi_variabel": len(FITUR) * len(baris_model),
+    }
+    salah, laporan = [], [f"{TUJUAN.relative_to(ROOT)}"]
+    for tabel, harus in jumlah_baris.items():
         n = con.execute(f"SELECT COUNT(*) FROM {tabel}").fetchone()[0]
-        print(f"  {tabel:<20} {n:>5}" + ("" if n == harus else f"  (seharusnya {harus})"))
+        laporan.append(f"  {tabel:<20} {n:>5}" + ("" if n == harus else f"  (seharusnya {harus})"))
         if n != harus:
             salah.append(tabel)
     fk = con.execute("PRAGMA foreign_key_check").fetchall()
-    print(f"  foreign_key_check    {fk if fk else 'kosong (tidak ada pelanggaran)'}")
+    laporan.append(f"  foreign_key_check    {fk if fk else 'kosong (tidak ada pelanggaran)'}")
     con.close()
+    return "\n".join(laporan), salah, fk
 
+
+def main():
+    laporan, salah, fk = bangun()
+    print(laporan)
     if salah or fk:
         sys.exit(f"Gagal: jumlah baris tidak sesuai {salah} atau ada pelanggaran foreign key {fk}")
 

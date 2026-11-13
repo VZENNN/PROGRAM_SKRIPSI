@@ -1,7 +1,7 @@
 import streamlit as st
 
 st.set_page_config(
-    page_title="P0 Kab/Kota Pulau Jawa",
+    page_title="Persentase Penduduk Miskin Pulau Jawa",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -22,5 +22,7 @@ elif halaman == "Estimasi":
     view.tampilkan_estimasi()
 elif halaman == "Kontribusi Variabel":
     view.tampilkan_kontribusi()
+elif halaman == "Pembaruan Data":
+    view.tampilkan_pembaruan()
 else:
     view.tampilkan_informasi()

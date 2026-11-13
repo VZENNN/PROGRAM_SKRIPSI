@@ -12,6 +12,9 @@ __pycache__/
 .venv/
 venv/
 
+# Cadangan otomatis sebelum pelatihan ulang dari dashboard
+cadangan/
+
 # Arsip unduhan Google Drive (isinya sudah diekstrak)
 *.zip
 

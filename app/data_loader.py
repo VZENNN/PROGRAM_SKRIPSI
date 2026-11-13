@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -54,7 +55,7 @@ WHERE m.tingkat_model IN ('gabungan', 'kelompok')
 
 # Prediksi model lokal pada data uji, untuk metrik gabungan 119 model
 SQL_UJI_LOKAL = """
-SELECT d.p0 AS aktual, h.estimasi_p0 AS prediksi
+SELECT d.kode_kabkota, d.p0 AS aktual, h.estimasi_p0 AS prediksi
 FROM hasil_estimasi h
 JOIN model m          ON m.id_model = h.id_model
 JOIN data_indikator d ON d.id_data = h.id_data
@@ -102,9 +103,17 @@ GROUP BY kv.kode_variabel
 """
 
 
+def r2(aktual, prediksi):
+    """Koefisien determinasi; NaN bila semua nilai aktual sama (tidak ada variasi)."""
+    aktual, prediksi = np.asarray(aktual, float), np.asarray(prediksi, float)
+    ss_tot = ((aktual - aktual.mean()) ** 2).sum()
+    return float("nan") if ss_tot == 0 else float(1 - ((aktual - prediksi) ** 2).sum() / ss_tot)
+
+
 def _kueri(path, sql, params=()):
     """Jalankan SELECT pada database dalam mode hanya-baca."""
-    with sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True) as con:
+    # closing(): koneksi benar-benar ditutup agar file bisa ditimpa saat pelatihan ulang
+    with closing(sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)) as con:
         return pd.read_sql(sql, con, params=params)
 
 
@@ -125,7 +134,7 @@ def _baca_metrik(path):
         "RMSE": float(np.sqrt((galat ** 2).mean())),
         "MAE": float(galat.abs().mean()),
         "MAPE (%)": float((galat.abs() / uji["aktual"]).mean() * 100),
-        "R2": float(1 - (galat ** 2).sum() / ((uji["aktual"] - uji["aktual"].mean()) ** 2).sum()),
+        "R2": r2(uji["aktual"], uji["prediksi"]),
         "n": len(uji),
     })
     df = pd.DataFrame(baris)
@@ -139,6 +148,10 @@ def _baca_metrik_per_kabkota(path):
     df = _kueri(path, SQL_METRIK_PER_KABKOTA)
     luar = _kueri(path, SQL_LUAR_RENTANG)
     df = df.merge(luar, on="kode_kabkota", how="left")
+    # R² tiap model lokal dari prediksi data uji wilayahnya sendiri
+    uji = _kueri(path, SQL_UJI_LOKAL)
+    nilai_r2 = {k: r2(g["aktual"], g["prediksi"]) for k, g in uji.groupby("kode_kabkota")}
+    df.insert(df.columns.get_loc("MAPE (%)") + 1, "R2", df["kode_kabkota"].map(nilai_r2))
     df["di_luar_rentang_latih"] = df["di_luar_rentang_latih"].astype(bool)
     return df.sort_values("RMSE", kind="stable").reset_index(drop=True)
 
@@ -193,7 +206,7 @@ class DataLoader:
         return _baca_metrik(self.db)
 
     def load_metrik_per_kabkota(self):
-        """Metrik data uji tiap model lokal, urut RMSE naik."""
+        """Metrik data uji (RMSE, MAE, MAPE, R²) tiap model lokal, urut RMSE naik."""
         return _baca_metrik_per_kabkota(self.db)
 
     def load_kontribusi(self):
