@@ -98,7 +98,10 @@ def _timpa(dasar, baris):
 
 def _hapus_kunci(df, kunci):
     kunci = set(kunci)
-    return df[[k not in kunci for k in zip(df.kode_kabkota, df.tahun)]]
+    # pakai .loc + array boolean: df[[]] pada DataFrame kosong akan memilih nol KOLOM (bukan baris),
+    # sehingga kolomnya hilang dan langkah berikutnya gagal "None of [...] are in the [columns]"
+    sisa = np.array([k not in kunci for k in zip(df.kode_kabkota, df.tahun)], dtype=bool)
+    return df.loc[sisa]
 
 
 def _baris_berbeda(a, b):
